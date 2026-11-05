@@ -771,6 +771,16 @@ export function classifyProviderError(
   }
   if (
     statusCode === 403 &&
+    provider === "kimi-coding" &&
+    /\byour current subscription does not have access to [a-z0-9][a-z0-9._-]{0,127}\b/i.test(
+      bodyStr
+    )
+  ) {
+    // A plan entitlement refusal applies to one model, not the OAuth account.
+    return PROVIDER_ERROR_TYPES.MODEL_NOT_FOUND;
+  }
+  if (
+    statusCode === 403 &&
     (isAccountVerificationRequired(bodyStr) ||
       isAntigravityAccountVerificationRequired(provider, upstreamErrorBody, bodyStr))
   ) {
