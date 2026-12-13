@@ -1,4 +1,5 @@
 import { buildErrorBody } from "../../utils/error.ts";
+import { getTurnExecutionOwnership } from "./turnExecutionContext.ts";
 
 type ActiveTurn = {
   startedAt: number;
@@ -45,6 +46,9 @@ const activeTurns = new Map<string, ActiveTurn>();
 export function acquireTurnExecution(key: string | null): TurnExecutionAcquireResult {
   if (!key) return { acquired: true, release: () => {} };
 
+  const ownership = getTurnExecutionOwnership();
+  if (ownership?.keys.has(key)) return { acquired: true, release: () => {} };
+
   const existing = activeTurns.get(key);
   if (existing) {
     existing.retryCount += 1;
@@ -58,15 +62,39 @@ export function acquireTurnExecution(key: string | null): TurnExecutionAcquireRe
 
   const entry: ActiveTurn = { startedAt: Date.now(), retryCount: 0 };
   activeTurns.set(key, entry);
+  ownership?.keys.add(key);
   let released = false;
   return {
     acquired: true,
     release: () => {
       if (released) return;
       released = true;
+      ownership?.keys.delete(key);
       if (activeTurns.get(key) === entry) activeTurns.delete(key);
     },
   };
+}
+
+export async function acquireTurnExecutionWithWait(
+  key: string | null,
+  opts: {
+    timeoutMs?: number;
+    pollMs?: number;
+    signal?: AbortSignal | null;
+    log?: { warn?: (tag: string, msg: string) => void } | null;
+    traceId?: string;
+  } = {}
+): Promise<TurnExecutionAcquireResult> {
+  let turn = acquireTurnExecution(key);
+  if (turn.acquired) return turn;
+  opts.log?.warn?.("TURN_GUARD", `duplicate waiting cid=${opts.traceId ?? "?"} retry=${turn.retryCount} ageMs=${turn.ageMs}`);
+  const deadline = Date.now() + (opts.timeoutMs ?? 60_000);
+  while (!turn.acquired && Date.now() < deadline && !opts.signal?.aborted) {
+    await new Promise((resolve) => setTimeout(resolve, Math.min(opts.pollMs ?? 500, Math.max(0, deadline - Date.now()))));
+    if (opts.signal?.aborted || Date.now() >= deadline) break;
+    turn = acquireTurnExecution(key);
+  }
+  return turn;
 }
 
 export function getTurnExecutionSnapshot(key: string) {

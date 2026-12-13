@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   acquireTurnExecution,
+  acquireTurnExecutionWithWait,
   clearTurnExecutionsForTesting,
   createTurnInProgressResult,
   getTurnExecutionSnapshot,
 } from "../../open-sse/handlers/chatCore/turnExecutionGuard.ts";
+import { runWithTurnExecutionOwnership } from "../../open-sse/handlers/chatCore/turnExecutionContext.ts";
 
 test.afterEach(() => {
   clearTurnExecutionsForTesting();
@@ -51,6 +53,42 @@ test("turn execution guard bypasses missing idempotency keys", () => {
   assert.equal(second.acquired, true);
   first.release();
   second.release();
+});
+
+test("request re-entry reuses its slot without releasing it for foreign callers", async () => {
+  let releaseOwner: (() => void) | undefined;
+  await runWithTurnExecutionOwnership(async () => {
+    const owner = acquireTurnExecution("owned");
+    releaseOwner = owner.release;
+    const retry = await acquireTurnExecutionWithWait("owned", { timeoutMs: 100 });
+    assert.equal(retry.acquired, true);
+    retry.release();
+  });
+  const foreign = acquireTurnExecution("owned");
+  assert.equal(foreign.acquired, false);
+  releaseOwner?.();
+  const next = acquireTurnExecution("owned");
+  assert.equal(next.acquired, true);
+  next.release();
+});
+
+test("independent duplicate waits until the first request releases", async () => {
+  const owner = acquireTurnExecution("wait");
+  setTimeout(owner.release, 30);
+  const next = await acquireTurnExecutionWithWait("wait", { timeoutMs: 500, pollMs: 10 });
+  assert.equal(next.acquired, true);
+  next.release();
+});
+
+test("duplicate times out or stops on an already aborted signal", async () => {
+  const owner = acquireTurnExecution("blocked");
+  const timeout = await acquireTurnExecutionWithWait("blocked", { timeoutMs: 20, pollMs: 5 });
+  assert.equal(timeout.acquired, false);
+  const controller = new AbortController();
+  controller.abort();
+  const aborted = await acquireTurnExecutionWithWait("blocked", { signal: controller.signal });
+  assert.equal(aborted.acquired, false);
+  owner.release();
 });
 
 test("duplicate turn result uses a sanitized 409 body and retry headers", async () => {
