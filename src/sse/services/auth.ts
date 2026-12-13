@@ -79,6 +79,7 @@ import {
   isModelLocked,
   getModelLockoutInfo,
   lockModel,
+  lockExactModel,
   hasPerModelQuota,
   hasPerModelFailureScope,
   getRuntimeProviderProfile,
@@ -125,6 +126,7 @@ import {
   mergeAlibabaFreeDrainedModels,
   rehydrateAlibabaFreeDrainedModelLocks,
 } from "@omniroute/open-sse/services/alibabaFreeTier.ts";
+import { isTransientCodexCapacity429 } from "@omniroute/open-sse/services/codexAccount/capacity429.ts";
 import {
   getCodexModelScope,
   getCodexQuotaWindowFilterForModel,
@@ -1844,6 +1846,34 @@ export async function getProviderCredentials(
       );
     }
 
+    function earlierModelCooldown(retryAfter: string) {
+      const lockout = requestedModel
+        ? connections
+            .filter((connection) => connectionFilterStatus.get(connection.id) === "modelLocked")
+            .map((connection) => {
+              const info = getModelLockoutInfo(provider, connection.id, requestedModel);
+              return info && info.remainingMs > 0 && isRetryableModelLockoutReason(info.reason)
+                ? { connection, untilMs: Date.now() + info.remainingMs }
+                : null;
+            })
+            .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+            .sort((a, b) => a.untilMs - b.untilMs)[0]
+        : undefined;
+      if (!lockout || lockout.untilMs >= new Date(retryAfter).getTime()) return null;
+      const until = new Date(lockout.untilMs).toISOString();
+      invalidateManagedLease(options, "MODEL_INELIGIBLE");
+      return {
+        allRateLimited: true,
+        retryAfter: until,
+        retryAfterHuman: formatRetryAfter(until),
+        lastError: lockout.connection.lastError || null,
+        lastErrorCode: 429,
+        cooldownScope: "model",
+        cooldownModel: requestedModel,
+        connectionsCount: connections.length,
+      };
+    }
+
     if (policyEligibleConnections.length === 0 && availableConnections.length > 0) {
       const transportUnavailable = connections.filter(
         (connection) =>
@@ -1877,6 +1907,9 @@ export async function getProviderCredentials(
       const retryAfter = earliestResetMs
         ? new Date(earliestResetMs).toISOString()
         : new Date(Date.now() + 5 * 60 * 1000).toISOString();
+
+      const modelCooldown = earlierModelCooldown(retryAfter);
+      if (modelCooldown) return modelCooldown;
 
       invalidateManagedLease(options, "QUOTA_UNAVAILABLE");
       return {
@@ -1929,6 +1962,9 @@ export async function getProviderCredentials(
       const retryAfter = earliestResetMs
         ? new Date(earliestResetMs).toISOString()
         : new Date(Date.now() + 5 * 60 * 1000).toISOString();
+
+      const modelCooldown = earlierModelCooldown(retryAfter);
+      if (modelCooldown) return modelCooldown;
 
       invalidateManagedLease(options, "QUOTA_UNAVAILABLE");
       return {
@@ -3379,6 +3415,29 @@ export async function markAccountUnavailable(
     }
     const errorMsg =
       sanitizeErrorMessage(describeUpstreamFailure(errorText)) || "Provider request failed";
+
+    // #18221: an explicit upstream Codex capacity 429 is not an exhausted
+    // account-wide quota window. Do not persist a virtual-child scope cooldown
+    // or lock sibling models; honor the operator's transient cooling opt-out.
+    if (
+      provider === "codex" &&
+      typeof model === "string" &&
+      model.trim().length > 0 &&
+      conn &&
+      isTransientCodexCapacity429(status, errorText, options.headers)
+    ) {
+      const modelCooldownMs = disableCooling ? 0 : Math.min(Math.max(cooldownMs, 5_000), 60_000);
+      if (modelCooldownMs > 0) {
+        lockExactModel(provider, connectionId, model, "model_capacity", modelCooldownMs);
+      }
+      await updateProviderConnection(connectionId, {
+        lastErrorType: "server_error",
+        lastError: "Codex model temporarily at capacity",
+        lastErrorAt: new Date().toISOString(),
+        errorCode: status,
+      });
+      return { shouldFallback: true, cooldownMs: modelCooldownMs };
+    }
 
     // T09: Codex per-scope lockout (do not block the whole account globally).
     if (
