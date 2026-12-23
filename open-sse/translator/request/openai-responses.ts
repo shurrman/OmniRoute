@@ -450,6 +450,17 @@ export function openaiResponsesToOpenAIRequest(
         pendingToolResults = [];
       }
 
+      // A result without call_id (Codex hands tasks between sessions this way) can never
+      // pair with a tool call; a `tool` message with an empty id is silently dropped by
+      // the Claude translator and the model never sees the text. Keep it as user text.
+      if (!toString(item.call_id).trim()) {
+        messages.push({
+          role: "user",
+          content: `[Tool output without call_id]\n${toolOutputContentToString(item.output)}`,
+        });
+        continue;
+      }
+
       // Add tool result immediately
       messages.push({
         role: "tool",

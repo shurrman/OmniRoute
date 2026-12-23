@@ -11,6 +11,7 @@ import { finalizeResponsesTerminalStatus } from "../helpers/responsesTerminalSta
 import { shouldParseTextualReasoningTags } from "../../handlers/responseSanitizer.ts";
 import { getReadableReasoningValue } from "../../utils/reasoningFields.ts";
 import { resolveResponsesCacheUsageDetails } from "../../utils/resolveResponsesCacheUsageDetails.ts";
+import { ensureResponsesUsageDetails } from "../../utils/ensureResponsesUsageDetails.ts";
 import {
   isInternalReasoningPlaceholder,
   stripInternalReasoningPlaceholder,
@@ -836,9 +837,7 @@ function sendCompleted(state, emit) {
       response.model = state.model;
     }
 
-    if (state.usage) {
-      response.usage = state.usage;
-    }
+    response.usage = ensureResponsesUsageDetails(state.usage);
 
     const eventType = finalizeResponsesTerminalStatus(response, state.finishReason, !!upstreamErr);
     emit(eventType, { type: eventType, response });

@@ -545,7 +545,13 @@ function getContentBlocksFromMessage(
 
   if (msg.role === "tool") {
     const sanitizedToolUseId = sanitizeToolResultId(msg.tool_call_id); // #7705
-    if (!sanitizedToolUseId) return blocks;
+    if (!sanitizedToolUseId) {
+      // No id means no possible pairing: surface the text to the model instead of dropping it.
+      const raw =
+        typeof msg.content === "string" ? msg.content : normalizeContentToString(msg.content);
+      if (raw) blocks.push({ type: "text", text: `[Tool output without call_id]\n${raw}` });
+      return blocks;
+    }
     // T02: Strip empty text blocks from nested tool_result content to avoid Anthropic 400
     // #9692: rewrite OpenAI image_url parts to Claude image blocks (same as user turns)
     const toolContent = normalizeToolResultImages(

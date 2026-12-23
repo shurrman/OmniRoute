@@ -1,4 +1,5 @@
 import { appendToolCallArgumentDelta } from "../utils/toolCallArguments.ts";
+import { ensureResponsesUsageDetails } from "../utils/ensureResponsesUsageDetails.ts";
 import { shouldParseTextualReasoningTags } from "../handlers/responseSanitizer.ts";
 import { getReadableReasoningValue } from "../utils/reasoningFields.ts";
 import {
@@ -616,9 +617,7 @@ export function createResponsesApiTransformStream(
         output,
       };
 
-      if (state.usage) {
-        response.usage = state.usage;
-      }
+      response.usage = ensureResponsesUsageDetails(state.usage);
 
       const eventType = finalizeResponsesTerminalStatus(response, state.finishReason);
       emit(controller, eventType, {
