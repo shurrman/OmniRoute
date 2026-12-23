@@ -301,3 +301,20 @@ docker-compose.yml.bak
 
 # run-translation.mjs writes the state atomically via a per-process temp file
 /.i18n-state.json.*.tmp
+
+# Graphify: machine-local state and regenerable caches (same exclusions as the litellm repo)
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+graphify-out/.graph.html.stale
+graphify-out/cache/
+graphify-out/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+graphify-out/.graphify_ast.json
+graphify-out/.graphify_chunk_*.json
+graphify-out/.graphify_detect.json
+graphify-out/.graphify_extract.json
+graphify-out/.graphify_incremental.json
+graphify-out/.graphify_old.json
+graphify-out/.graphify_semantic.json
+graphify-out/.graphify_uncached.txt
+# 485 MB: over the GitHub 100 MB file limit, regenerate locally with `graphify update .`
+graphify-out/graph.json
