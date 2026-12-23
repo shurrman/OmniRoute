@@ -10,6 +10,8 @@
  * (reasoning, web_search_call, function_call, message...).
  */
 
+import { ensureResponsesUsageDetails } from "../../utils/ensureResponsesUsageDetails.ts";
+
 type JsonObject = Record<string, unknown>;
 
 // A replayed object is finished: anything that is not a failure ends as completed.
@@ -120,7 +122,15 @@ export function synthesizeResponsesSseFromObject(response: JsonObject): string {
 
   const terminal = TERMINAL_EVENTS[textOf(response.status)];
   emit(terminal ?? "response.completed", {
-    response: { ...response, output, ...(terminal ? {} : { status: "completed" }) },
+    response: {
+      ...response,
+      output,
+      // A forced non-streaming leg (web_search fallback) returns the usage of the plain
+      // JSON path, which omits cached_tokens on a cold cache. Codex then treats the
+      // replayed stream as truncated, so always carry a numeric cached_tokens.
+      usage: ensureResponsesUsageDetails(response.usage),
+      ...(terminal ? {} : { status: "completed" }),
+    },
   });
   chunks.push("data: [DONE]\n\n");
   return chunks.join("");

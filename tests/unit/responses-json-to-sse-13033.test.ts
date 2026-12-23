@@ -162,7 +162,14 @@ test("wraps a Responses-shaped object as SSE instead of returning raw JSON", asy
   const completed = events.filter((e) => e.event === "response.completed");
   assert.equal(completed.length, 1, "exactly one response.completed");
   assert.equal(events.at(-1)?.event, "response.completed", "response.completed comes last");
-  assert.deepEqual(completed[0].data.response, responsesObject(), "every item survives");
+  assert.deepEqual(
+    completed[0].data.response,
+    {
+      ...responsesObject(),
+      usage: { ...responsesObject().usage, input_tokens_details: { cached_tokens: 0 } },
+    },
+    "every item survives; usage always carries numeric cached_tokens"
+  );
   assert.match(sse, /data: \[DONE\]\s*$/);
 
   const seq = events.map((e) => e.data.sequence_number);

@@ -9,6 +9,8 @@ const { openaiResponsesToOpenAIRequest } =
   await import("../../open-sse/translator/request/openai-responses.ts");
 const { openaiToClaudeRequest } =
   await import("../../open-sse/translator/request/openai-to-claude.ts");
+const { synthesizeResponsesSseFromObject } =
+  await import("../../open-sse/handlers/chatCore/responsesObjectToSse.ts");
 const { initState } = await import("../../open-sse/translator/index.ts");
 const { FORMATS } = await import("../../open-sse/translator/formats.ts");
 
@@ -138,4 +140,48 @@ test("Chat -> Claude keeps an id-less tool message as user text, request ends wi
   const last = result.messages[result.messages.length - 1];
   assert.equal(last.role, "user");
   assert.match(JSON.stringify(last.content), /SECRET-TASK: reply with PINEAPPLE/);
+});
+
+function completedUsage(sse: string): Record<string, unknown> {
+  const frame = sse.split("\n\n").find((block) => block.startsWith("event: response.completed"));
+  assert.ok(frame, "response.completed replayed");
+  const data = JSON.parse(
+    frame
+      .split("\n")
+      .find((line) => line.startsWith("data: "))!
+      .slice(6)
+  );
+  return data.response.usage;
+}
+
+test("replayed Responses object (web_search fallback, cold cache) carries cached_tokens: 0", () => {
+  // Real OmniRoute shape from 2026-12-23 16:22 MSK: only cache_creation_tokens, no cached_tokens.
+  const usage = completedUsage(
+    synthesizeResponsesSseFromObject({
+      id: "resp_x",
+      object: "response",
+      status: "completed",
+      output: [],
+      usage: {
+        input_tokens: 3043,
+        output_tokens: 4,
+        total_tokens: 3047,
+        input_tokens_details: { cache_creation_tokens: 33365 },
+      },
+    })
+  ) as { input_tokens_details: Record<string, number> };
+  assert.equal(usage.input_tokens_details.cached_tokens, 0);
+  assert.equal(usage.input_tokens_details.cache_creation_tokens, 33365);
+});
+
+test("replayed Responses object without usage still gets numeric usage", () => {
+  const usage = completedUsage(
+    synthesizeResponsesSseFromObject({
+      id: "resp_y",
+      object: "response",
+      status: "completed",
+      output: [],
+    })
+  ) as { input_tokens_details: Record<string, number> };
+  assert.equal(usage.input_tokens_details.cached_tokens, 0);
 });
