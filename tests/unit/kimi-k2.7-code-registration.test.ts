@@ -27,6 +27,7 @@ test("kimi-coding (OAuth) keeps the current stable offline aliases", () => {
     "k3.1-pro",
     "k3.1-pro-highspeed",
     "k3",
+    "k3-256k",
     "kimi-for-coding",
     "kimi-for-coding-highspeed",
   ]);
@@ -38,6 +39,7 @@ test("legacy kimi-coding-apikey shares the current stable offline aliases", () =
     "k3.1-pro",
     "k3.1-pro-highspeed",
     "k3",
+    "k3-256k",
     "kimi-for-coding",
     "kimi-for-coding-highspeed",
   ]);

@@ -22,7 +22,14 @@ test("kmca legacy alias exposes the stable Kimi Code fallback models", () => {
   const ids = new Set(models.map((m) => m.id));
   assert.deepEqual(
     [...ids],
-    ["k3.1-pro", "k3.1-pro-highspeed", "k3", "kimi-for-coding", "kimi-for-coding-highspeed"]
+    [
+      "k3.1-pro",
+      "k3.1-pro-highspeed",
+      "k3",
+      "k3-256k",
+      "kimi-for-coding",
+      "kimi-for-coding-highspeed",
+    ]
   );
 });
 
@@ -32,7 +39,8 @@ test("kmca stable fallback only carries documented static capabilities", () => {
   assert.equal(k3?.contextLength, 1048576);
   // #14003: kimi-for-coding / kimi-for-coding-highspeed now advertise Kimi
   // K2.8 Preview's native 1M context (was 262144 under the old K2.7 Code id).
-  for (const model of models.filter((entry) => entry.id !== "k3")) {
+  assert.equal(models.find((model) => model.id === "k3-256k")?.contextLength, 262144);
+  for (const model of models.filter((entry) => entry.id !== "k3" && entry.id !== "k3-256k")) {
     assert.equal(model.contextLength, 1048576);
   }
   for (const model of models) {

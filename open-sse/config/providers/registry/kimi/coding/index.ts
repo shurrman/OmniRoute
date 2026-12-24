@@ -31,6 +31,14 @@ export const KIMI_CODING_MODELS: RegistryModel[] = [
     // (aliases: ["k3"]) and modelCapabilities.ts::resolveVisionCapability
     // (#8250), not on this registry fallback entry.
   },
+  // wsoft 2026-11-05: api.kimi.com/coding/v1/models also serves a 256k K3 variant (verified
+  // live wire id). Text-only here like k3; vision comes from MODEL_SPECS["kimi-k3-256k"].
+  {
+    id: "k3-256k",
+    name: "Kimi K3-256k",
+    contextLength: 262144,
+    supportsReasoning: true,
+  },
   {
     id: "kimi-for-coding",
     name: "Kimi K2.8 Preview",

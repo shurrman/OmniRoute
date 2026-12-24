@@ -38,6 +38,14 @@ export const DEFAULT_PRICING_REGIONAL = {
       reasoning: 4.5,
       cache_creation: 0.6,
     },
+    // wsoft: Kimi Coding k3-256k, K2.5-equivalent rates (subscription plan; indicative only).
+    "k3-256k": {
+      input: 0.6,
+      output: 3.0,
+      cached: 0.3,
+      reasoning: 4.5,
+      cache_creation: 0.6,
+    },
     "moonshot-kimi-k2.5": {
       input: 0.6,
       output: 3.0,

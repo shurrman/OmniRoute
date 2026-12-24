@@ -808,6 +808,17 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     aliases: ["k3"],
   },
 
+  // wsoft: Kimi Coding `k3-256k` wire id (verified live 2026-11-05), the 256k K3 variant.
+  "kimi-k3-256k": {
+    maxOutputTokens: 262144,
+    contextWindow: 262144,
+    thinkingBudgetCap: 32768,
+    supportsThinking: true,
+    supportsTools: true,
+    supportsVision: true,
+    aliases: ["k3-256k"],
+  },
+
   // ── Kimi K3.1 Pro (+ Highspeed) — 1M context, native vision/video ──
   // Separate from kimi-k3. The provider-neutral output cap is OpenCode Go's
   // published 131072; Moonshot / Kimi Coding raise it to 1M through their
