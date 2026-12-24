@@ -19,12 +19,25 @@ function toDateMs(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function deriveTokenStatus(connection: ProviderConnectionRecord): QuotaTokenStatus {
+export function deriveTokenStatus(connection: ProviderConnectionRecord): QuotaTokenStatus {
   const testStatus =
     typeof connection.testStatus === "string" ? connection.testStatus.toLowerCase() : "";
 
   if (testStatus === "expired") return "expired";
   if (testStatus === "refreshing") return "refreshing";
+
+  const lastErrorType =
+    typeof connection.lastErrorType === "string" ? connection.lastErrorType.toLowerCase() : "";
+  // wsoft: Codex 401s go through the model-scope cooldown, which leaves the connection active
+  // for other Codex models. The quota card must still tell an expired OAuth session apart.
+  const provider =
+    typeof connection.provider === "string" ? connection.provider.trim().toLowerCase() : "";
+  if (
+    provider === "codex" &&
+    ["unauthorized", "account_deactivated", "oauth_invalid_token"].includes(lastErrorType)
+  ) {
+    return "expired";
+  }
 
   const expiresAtMs = toDateMs(connection.tokenExpiresAt);
   if (expiresAtMs !== null) {
@@ -33,8 +46,6 @@ function deriveTokenStatus(connection: ProviderConnectionRecord): QuotaTokenStat
     if (msRemaining <= 15 * 60 * 1000) return "expiring";
   }
 
-  const lastErrorType =
-    typeof connection.lastErrorType === "string" ? connection.lastErrorType.toLowerCase() : "";
   if (lastErrorType.includes("refresh")) return "expiring";
 
   return "valid";
